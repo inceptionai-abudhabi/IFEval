@@ -17,8 +17,9 @@ This repository provides an **Arabic adaptation** of [Google’s IFEval benchmar
   - Equal, unbiased scoring across models.
   - Reproducibility of results if stochastic decoding parameters (e.g., temperature, top-p) are set to produce deterministic outputs.
 
-- **📊 Benchmark-Backed**  
-  This evaluation framework is used in the **instruction-following benchmark** reported in the [Arabic Leaderboards](https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards), under the **Instruction Following** tab for the `arabic_ifeval` dataset.
+- **📊 Benchmark Integration**  
+  This evaluation framework powers the **Instruction Following** benchmark featured in the [Arabic Leaderboards](https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards).  
+  It is used to assess model performance on the `arabic_ifeval` dataset, as shown under the **Instruction Following** tab.
 
 ---
 ##  📦 Dataset
@@ -52,27 +53,26 @@ $ conda activate ifeval
 $ pip install -r requirements.txt
 
 # 3. Load the IFEval dataset and run inference on your model
-  # Use the Hugging Face dataset loader to access prompts:
-  # Example (Python):
-  # ------------------------
-  # from datasets import load_dataset
-  # import json
-  # 
-  # dataset = load_dataset("inceptionai/Arabic_IFEval", split="test")
-  # 
-  # # Replace this with your actual model inference
-  # def run_model(prompt): 
-  #     return "YOUR_MODEL_OUTPUT"
-  #
-  # with open("model_outputs.jsonl", "w", encoding="utf-8") as f:
-  #     for example in dataset:
-  #         prompt = example["prompt"]
-  #         response = run_model(prompt)
-  #         json.dump({"prompt": prompt, "response": response}, f, ensure_ascii=False)
-  #         f.write("\n")
-  # ------------------------
-
-
+  Use the Hugging Face dataset loader to access prompts:
+  Example (Python):
+  ------------------------
+  from datasets import load_dataset
+  import json
+  
+  dataset = load_dataset("inceptionai/Arabic_IFEval", split="test")
+  
+  # Replace this with your actual model inference
+  def run_model(prompt): 
+      return "YOUR_MODEL_OUTPUT"
+  
+  with open("model_outputs.jsonl", "w", encoding="utf-8") as f:
+      for example in dataset:
+          prompt = example["prompt"]
+          response = run_model(prompt)
+          json.dump({"prompt": prompt, "response": response}, f, ensure_ascii=False)
+          f.write("\n")
+  ------------------------
+  
 # 4. Run the evaluation script
 $ python3 Evaluation.py \
     --input_data=path/to/main_input_ifeval_data.jsonl \
@@ -82,39 +82,26 @@ $ python3 Evaluation.py \
 # 5. View the results
   The output directory (set via --output_dir) will contain multiple result files:
   
-  - eval_results_language_check.jsonl
-      → Pass/fail result for whether each model response matched the expected language(s)
-      → Example entry: {"prompt": "...", "response": "...", "language_pass": true}
-  
   - eval_results_strict_with_lang.jsonl
-      → Combines strict instruction-following evaluation with the language check
-      → All instruction constraints (e.g., length, format, keywords, punctuation) must be exactly satisfied
-      → Example entry: {"prompt": "...", "response": "...", "score": 1, "passed": true, "failed_reasons": []}
+      → Strict evaluation: response must fully satisfy all instructions (e.g., length, format, punctuation).
   
   - eval_results_loose_with_lang.jsonl
-      → More lenient evaluation mode — considers responses that partially satisfy the instruction
-      → Useful for softer instruction styles (e.g., when exact punctuation or word counts may vary)
-      → Example entry: {"prompt": "...", "response": "...", "score": 0.67, "passed": false, "failed_reasons": ["length constraint"]}
+      → Loose evaluation: allows partial credit for responses that somewhat follow the instruction.
   
-  Additional notes:
-  - Each `.jsonl` file contains one entry per prompt/response pair
-  - Fail reasons include tags like: "language_mismatch", "wrong_length", "missing_tashkeel", "unexpected_format", etc.
-  
-  Terminal Output:
-  - After evaluation, aggregate accuracy is printed for:
-      - Language check accuracy
-      - Strict mode accuracy
-      - Loose mode accuracy
-  - Results are also broken down by instruction type (e.g., "arabic:diacritics", "format:markdown", etc.)
+  - eval_results_language_check.jsonl
+      → Pass/fail check for language constraints (e.g., Arabic-only).
+
+  The terminal will print:
+  - Overall accuracies (language, strict)
   
   These scores are used in the Arabic IFEval benchmark leaderboard:
   https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards
 
-# 6. Notes
-  # - The evaluation is fully deterministic (no LLM judge used)
-  # - Scores are reproducible as long as model generations are deterministic (e.g., use temperature=0, top_p=1.0)
-  # - This code powers the instruction-following benchmark at:
-  #   https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards (see "Instruction Following" tab)
+# Notes
+  - The evaluation is fully deterministic (no LLM judge used)
+  - Scores are reproducible as long as model generations are deterministic (e.g., use temperature=0, top_p=1.0)
+  - This code powers the instruction-following benchmark at:
+    https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards (see "Instruction Following" tab)
 ```
 
 ---
