@@ -1,5 +1,6 @@
 # IFEval
 # 🧠 Arabic IFEval – Instruction-Based Evaluation in Arabic
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](https://www.apache.org/licenses/LICENSE-2.0)
 
 This repository provides an **Arabic adaptation** of [Google’s IFEval benchmark](https://huggingface.co/datasets/google/IFEval), designed to evaluate the **instruction-following capabilities** of large language models in **Arabic**. It extends the original IFEval framework with culturally and linguistically relevant instruction types and automated evaluation logic.
 
@@ -33,7 +34,7 @@ You can find the benchmark data on 🤗 Hugging Face: [inceptionai/Arabic_IFEval
 
 ```bash
 .
-├── Evaluation.py              # Main evaluation pipeline
+├── evaluation.py              # Main evaluation pipeline
 ├── instruction_registry.py    # Registry mapping instruction types to logic classes
 ├── instructions.py            # All instruction classes implementing evaluation logic
 ├── instructions_util.py       # Utility functions (e.g., sentence splitting, word count)
@@ -59,15 +60,23 @@ pip install -r requirements.txt
 ```
 
 ### 3. Load the IFEval dataset and run inference
+You need to first load [inceptionai/Arabic_IFEval](https://huggingface.co/datasets/inceptionai/Arabic_IFEval) dataset from Huggingface, then pass it to the evaluation script as input_data. 
+
 Use the Hugging Face dataset loader to access prompts and generate model outputs:
 
 ```python
 from datasets import load_dataset
 import json
 
-dataset = load_dataset("inceptionai/Arabic_IFEval", split="test")
+dataset = load_dataset("inceptionai/Arabic_IFEval", split="train")
 
-# Replace this with your actual model inference
+dataset = dataset.map(lambda x: {
+    **x,
+    'kwargs': json.loads(x['kwargs']) if isinstance(x['kwargs'], str) else x['kwargs']
+})
+
+dataset.to_json('./data/main_input_ifeval_data.jsonl', orient='records', lines=True)
+
 def run_model(prompt): 
     return "YOUR_MODEL_OUTPUT"
 
@@ -79,13 +88,18 @@ with open("model_outputs.jsonl", "w", encoding="utf-8") as f:
         f.write("\n")
 ```
 
+Model outputs for gpt-4.1-2025-04-14 are already included as a sample for input_response_data.
+
+
 ### 4. Run the evaluation script
+
 ```bash
-python3 Evaluation.py \
-    --input_data=path/to/main_input_ifeval_data.jsonl \
-    --input_response_data=path/to/model_outputs.jsonl \
+python3 evaluation.py \
+    --input_data=./data/main_input_ifeval_data.jsonl \
+    --input_response_data=./data/ar_gpt-4.1-2025-04-14.jsonl \
     --output_dir=./outputs
 ```
+
 
 ### 5. View the results
 The output directory (specified via `--output_dir`) will contain multiple result files:
@@ -97,13 +111,13 @@ The output directory (specified via `--output_dir`) will contain multiple result
 The terminal will print overall accuracies (language, strict). These scores are used in the Arabic IFEval benchmark leaderboard: https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards
 
 ## 📝 Notes
-- The evaluation is fully deterministic (no LLM judge used)
+- The evaluation is fully deterministic (no LLM-as-a-judge used)
 - Scores are reproducible as long as model generations are deterministic (e.g., use `temperature=0`, `top_p=1.0`)
 - This code powers the instruction-following benchmark at: https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards (see "Instruction Following" tab)
 
 ---
 
-📜 License
+## 📜 License
 
 ```bash
 Copyright 2025 G42 General Trading LLC
