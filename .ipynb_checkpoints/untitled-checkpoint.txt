@@ -1,4 +1,0 @@
-python3 evaluation.py \
-  --input_data=/inception_users/sarah.albarri/JaisPlus/data/ar_input_v3.jsonl \
-  --input_response_data=/inception_users/sarah.albarri/JaisPlus/Others/ar_ALLaM-7B-Instruct-preview.jsonl \
-  --output_dir=./instruction_following_eval/data/outputs_Misc
