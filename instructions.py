@@ -26,7 +26,7 @@ from absl import logging
 import langdetect
 import unicodedata
 
-import instructions_util
+from if_final import instructions_util
 from collections import Counter
 
 
@@ -120,6 +120,7 @@ _ALL_CAPITAL_WORD_FREQUENCY = 20
 _NUM_WORDS_LOWER_LIMIT = 100
 _NUM_WORDS_UPPER_LIMIT = 500
 
+_FREQUENCY = 10
 
 class Instruction:
   """An instruction template."""
@@ -1068,7 +1069,7 @@ class ParagraphFirstWordCheck(Instruction):
         or self._nth_paragraph <= 0
         or self._nth_paragraph > self._num_paragraphs
     ):
-      self._nth_paragraph = random.randint(1, self._num_paragraphs + 1)
+      self._nth_paragraph = random.randint(1, self._num_paragraphs)
 
     self._first_word = first_word
     if self._first_word is None:
@@ -1125,7 +1126,6 @@ class ParagraphFirstWordCheck(Instruction):
       return False
 
     first_word = ""
-    punctuation = {".", ",", "?", "!", "'", '"'}
     punctuation = {".", ",", "?", "!", "'", '"', "،", "؛", "؟", "…" }
 
 
@@ -1581,9 +1581,10 @@ class LetterListFrequencyChecker(Instruction):
         else:
             return match_count >= self._frequency
 
-class WordLetterChecker:
+class WordLetterChecker(Instruction):
     """Checks word frequency based on starting or ending letters.""" 
-    def __init__(self):
+    def __init__(self, instruction_id="word_letter_checker"):
+        super().__init__(instruction_id)
         self._letters = []
         self._frequency = 0
         self._comparison_relation = ""
@@ -1647,11 +1648,11 @@ class WordLetterChecker:
         Returns:
           A boolean indicating if the conditions are satisfied.
         """
-        words = value.lower().split()
+        words = [word for word in value.lower().split() if word.strip()]
         if self._check_type == "starts_with":
-            count = sum(1 for word in words if word[0] in self._letters)
+            count = sum(1 for word in words if len(word) > 0 and word[0] in self._letters)
         elif self._check_type == "ends_with":
-            count = sum(1 for word in words if word[-1] in self._letters)
+            count = sum(1 for word in words if len(word) > 0 and word[-1] in self._letters)
         else:
             count = 0
 

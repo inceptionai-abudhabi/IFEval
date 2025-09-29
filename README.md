@@ -45,13 +45,13 @@ You can find the benchmark data on 🤗 Hugging Face: [inceptionai/Arabic_IFEval
 ---
 ## ⚡ Quick Start
 
-### 1. Clone the repository
+### Clone the repository
 ```bash
 git clone https://github.com/inceptionai-abudhabi/IFEval.git
 cd ifeval
 ```
 
-### 2. Set up Python environment
+### Set up Python environment
 Create and activate a Python environment (using Conda as an example):
 ```bash
 conda create -n ifeval python=3.9 -y
@@ -59,56 +59,49 @@ conda activate ifeval
 pip install -r requirements.txt
 ```
 
-### 3. Load the IFEval dataset and run inference
-You need to first load [inceptionai/Arabic_IFEval](https://huggingface.co/datasets/inceptionai/Arabic_IFEval) dataset from Huggingface, then pass it to the evaluation script as input_data. 
 
-Use the Hugging Face dataset loader to access prompts and generate model outputs:
+## Usage
 
-```python
-from datasets import load_dataset
-import json
-
-dataset = load_dataset("inceptionai/Arabic_IFEval", split="train")
-
-dataset = dataset.map(lambda x: {
-    **x,
-    'kwargs': json.loads(x['kwargs']) if isinstance(x['kwargs'], str) else x['kwargs']
-})
-
-dataset.to_json('./data/main_input_ifeval_data.jsonl', orient='records', lines=True)
-
-def run_model(prompt): 
-    return "YOUR_MODEL_OUTPUT"
-
-with open("model_outputs.jsonl", "w", encoding="utf-8") as f:
-    for example in dataset:
-        prompt = example["prompt"]
-        response = run_model(prompt)
-        json.dump({"prompt": prompt, "response": response}, f, ensure_ascii=False)
-        f.write("\n")
-```
-
-Model outputs for gpt-4.1-2025-04-14 are already included as a sample for input_response_data.
-
-
-### 4. Run the evaluation script
+### Basic Evaluation
 
 ```bash
-python3 evaluation.py \
-    --input_data=./data/main_input_ifeval_data.jsonl \
-    --input_response_data=./data/ar_gpt-4.1-2025-04-14.jsonl \
-    --output_dir=./outputs
+python evaluation.py \
+  --input_data=path/to/input_data.jsonl \
+  --input_response_data=path/to/responses.jsonl \
+  --output_dir=path/to/output/
 ```
 
+### Input Data Format
 
-### 5. View the results
-The output directory (specified via `--output_dir`) will contain multiple result files:
+**Input Data (input_data.jsonl):**
+```json
+{
+  "key": 1,
+  "instruction_id_list": ["keywords:existence", "length_constraints:number_words"],
+  "prompt": "Write a response that includes the word 'example' and has at least 50 words.",
+  "kwargs": [
+    {"keywords": ["example"]},
+    {"num_words": 50, "relation": "at least"}
+  ],
+  "lang": ["en"]
+}
+```
 
-- **`eval_results_strict_with_lang.jsonl`** → Strict evaluation: response must fully satisfy all instructions (e.g., length, format, punctuation)
-- **`eval_results_loose_with_lang.jsonl`** → Loose evaluation: allows partial credit for responses that somewhat follow the instruction
-- **`eval_results_language_check.jsonl`** → Pass/fail check for language constraints (e.g., Arabic-only)
+**Response Data (responses.jsonl):**
+```json
+{
+  "prompt": "Write a response that includes the word 'example' and has at least 50 words.",
+  "response": "This is an example response that demonstrates how to follow instructions properly..."
+}
+```
 
-The terminal will print overall accuracies (language, strict). These scores are used in the Arabic IFEval benchmark leaderboard: https://huggingface.co/spaces/inceptionai/Arabic-Leaderboards
+### Output Files
+
+The evaluation generates three output files in the specified output directory:
+
+1. **`eval_results_language_check.jsonl`** - Language validation results
+2. **`eval_results_strict_with_lang.jsonl`** - Strict evaluation with language gating
+3. **`eval_results_strict_no_lang.jsonl`** - Strict evaluation without language constraints
 
 ## 📝 Notes
 - The evaluation is fully deterministic (no LLM-as-a-judge used)
