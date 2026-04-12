@@ -26,7 +26,7 @@ from absl import logging
 import langdetect
 import unicodedata
 
-from if_final import instructions_util
+import instructions_util
 from collections import Counter
 
 

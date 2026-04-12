@@ -2,6 +2,7 @@ import collections
 import dataclasses
 import json
 import os
+import random
 import regex as re
 import regex
 import unicodedata
@@ -13,7 +14,15 @@ from absl import app
 from absl import flags
 from absl import logging
 
-from if_final import instructions_registry
+import langdetect
+import instructions_registry
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
+
+langdetect.DetectorFactory.seed = 0
 
 
 _INVISIBLE_CHAR_MAP = {
@@ -111,7 +120,7 @@ def read_prompt_list(input_jsonl_filename):
 def write_outputs(output_jsonl_filename, outputs):
     """Writes outputs to jsonl."""
     assert outputs
-    with open(output_jsonl_filename, "w") as f:
+    with open(output_jsonl_filename, "w", encoding="utf-8") as f:
         for o in outputs:
             if dataclasses.is_dataclass(o):
                 data_dict = dataclasses.asdict(o)
@@ -120,7 +129,7 @@ def write_outputs(output_jsonl_filename, outputs):
                     attr_name: o.__getattribute__(attr_name)
                     for attr_name in [name for name in dir(o) if not name.startswith("_")]
                 }
-            f.write(json.dumps(data_dict))
+            f.write(json.dumps(data_dict, ensure_ascii=False, indent=None))
             f.write("\n")
 
 def read_prompt_to_response_dict(input_jsonl_filename):
@@ -243,12 +252,12 @@ def has_consecutive_repeated_ngrams(response: str, min_n: int = 5) -> bool:
 
 
 def is_correct_language(response: str, lang: List[str]) -> bool:
-    lang_set = set(lang)
-    if not lang_set:
+    lang_list = sorted(set(lang))
+    if not lang_list:
         return True
-    if lang_set == {"ar", "en"}:
+    if set(lang_list) == {"ar", "en"}:
         return is_valid_ar_en_text(response)
-    single = next(iter(lang_set))
+    single = lang_list[0]
     if single == "ar":
         return is_valid_arabic_text(response)
     if single == "en":
@@ -333,11 +342,11 @@ def test_language_check(inp, prompt_to_response, languages=None):
 
 
 
-def test_instruction_following_strict_with_language_check(
-    inp,
-    prompt_to_response,
-    language_check_outputs
-):
+def test_instruction_following_strict(inp, prompt_to_response):
+    """Compute strict instruction following (without language gating).
+    
+    This is the core evaluation that runs once. Language gating is applied separately.
+    """
     raw = prompt_to_response[inp.prompt.strip()]
     response = clean_for_english(raw)
 
@@ -351,10 +360,6 @@ def test_instruction_following_strict_with_language_check(
         if args and "prompt" in args:
             inst.build_description(prompt=inp.prompt)
         is_following_list.append(bool(response.strip() and inst.check_following(response)))
-
-    lang_check = next((lc for lc in language_check_outputs if lc.prompt == inp.prompt.strip()), None)
-    if not (lang_check and lang_check.pass_language_check):
-        is_following_list = [False] * len(is_following_list)
 
     return OutputExample(
         instruction_id_list=instruction_list,
@@ -371,51 +376,32 @@ def print_report(outputs):
     instr_total = sum(len(o.follow_instruction_list) for o in outputs)
     instr_correct = sum(sum(o.follow_instruction_list) for o in outputs)
 
-    print(f"prompt-level: {prompt_correct/prompt_total:.3f}")
-    print(f"instruction-level: {instr_correct/instr_total:.3f}")
+    print(f"prompt-level: {prompt_correct/prompt_total:.6f}")
+    print(f"instruction-level: {instr_correct/instr_total:.6f}")
 
 def print_language_check_report(outputs):
     total = len(outputs)
     correct = sum(o.pass_language_check for o in outputs)
-    print(f"Language-check accuracy: {correct/total:.3f} ({correct}/{total})")
+    print(f"Language-check accuracy: {correct/total:.6f} ({correct}/{total})")
 
 def print_strict_with_lang_report(outputs):
     prompt_total = len(outputs)
     prompt_correct = sum(all(o.follow_instruction_list) for o in outputs)
     instr_total = sum(len(o.follow_instruction_list) for o in outputs)
     instr_correct = sum(sum(o.follow_instruction_list) for o in outputs)
-    print(f"strict_with_lang prompt-level: {prompt_correct/prompt_total:.3f}")
-    print(f"strict_with_lang instruction-level: {instr_correct/instr_total:.3f}")
+    print(f"strict_with_lang prompt-level: {prompt_correct/prompt_total:.6f}")
+    print(f"strict_with_lang instruction-level: {instr_correct/instr_total:.6f}")
 
-    
-def test_instruction_following_strict_no_lang(inp, prompt_to_response):
-    """Strict instruction following, ignoring any language-check failures."""
-    raw = prompt_to_response[inp.prompt.strip()]
-    response = clean_for_english(raw)
-
-    # build the per-instruction pass/fail list exactly as before
-    is_following_list = []
-    for idx, instr_id in enumerate(inp.instruction_id_list):
-        cls = instructions_registry.INSTRUCTION_DICT[instr_id]
-        inst = cls(instr_id)
-        inst.build_description(**inp.kwargs[idx])
-        args = inst.get_instruction_args()
-        if args and "prompt" in args:
-            inst.build_description(prompt=inp.prompt)
-        is_following_list.append(bool(response.strip() and inst.check_following(response)))
-
-    return OutputExample(
-        instruction_id_list=inp.instruction_id_list,
-        prompt=inp.prompt.strip(),
-        response=raw,
-        follow_all_instructions=all(is_following_list),
-        follow_instruction_list=is_following_list,
-    )
 
 def main(argv):
     # Validate CLI args
     if len(argv) > 1:
         raise app.UsageError("Too many command-line arguments.")
+
+    # Set random seeds for determinism
+    random.seed(0)
+    if np is not None:
+        np.random.seed(0)
 
     # Ensure output directory exists
     os.makedirs(_OUTPUT_DIR.value, exist_ok=True)
@@ -436,24 +422,10 @@ def main(argv):
     print(f"{out_lang} Language Check Scores:")
     print_language_check_report(lang_outputs)
 
-    # 2) Strict evaluation WITH language gating
-    logging.info("Generating eval_results_strict_with_lang...")
-    strict_outputs = [
-        test_instruction_following_strict_with_language_check(
-            inp, prompt_to_response, lang_outputs
-        )
-        for inp in inputs
-    ]
-    out_strict = os.path.join(_OUTPUT_DIR.value, "eval_results_strict_with_lang.jsonl")
-    write_outputs(out_strict, strict_outputs)
-    print("=" * 64)
-    print(f"{out_strict} Strict with Language Check Scores:")
-    print_strict_with_lang_report(strict_outputs)
-
-    # 3) Strict evaluation WITHOUT language gating
-    logging.info("Generating eval_results_strict_no_lang...")
+    # 2) Compute strict instruction following once (no language gating)
+    logging.info("Generating strict instruction following results...")
     strict_no_lang = [
-        test_instruction_following_strict_no_lang(inp, prompt_to_response)
+        test_instruction_following_strict(inp, prompt_to_response)
         for inp in inputs
     ]
     out_no_lang = os.path.join(_OUTPUT_DIR.value, "eval_results_strict_no_lang.jsonl")
@@ -462,8 +434,30 @@ def main(argv):
     print(f"{out_no_lang} Strict (no language check) Scores:")
     print_report(strict_no_lang)
 
-if __name__ == "__main__":
-    app.run(main)
+    # 3) Derive strict_with_lang by applying language gating to strict results
+    logging.info("Generating eval_results_strict_with_lang...")
+    lang_check_map = {lc.prompt: lc.pass_language_check for lc in lang_outputs}
+    strict_outputs = []
+    for output in strict_no_lang:
+        lang_check_passed = lang_check_map.get(output.prompt, True)
+        if not lang_check_passed:
+            follow_instruction_list = [False] * len(output.follow_instruction_list)
+        else:
+            follow_instruction_list = output.follow_instruction_list
+        
+        strict_outputs.append(OutputExample(
+            instruction_id_list=output.instruction_id_list,
+            prompt=output.prompt,
+            response=output.response,
+            follow_all_instructions=all(follow_instruction_list),
+            follow_instruction_list=follow_instruction_list,
+        ))
+    
+    out_strict = os.path.join(_OUTPUT_DIR.value, "eval_results_strict_with_lang.jsonl")
+    write_outputs(out_strict, strict_outputs)
+    print("=" * 64)
+    print(f"{out_strict} Strict with Language Check Scores:")
+    print_strict_with_lang_report(strict_outputs)
 
 if __name__ == "__main__":
     app.run(main)
