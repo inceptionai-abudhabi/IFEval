@@ -50,9 +50,9 @@ def clean_for_english(text: str) -> str:
     text = text.translate(_INVISIBLE_CHAR_MAP)
     text = "".join(
         ch for ch in text
-        if unicodedata.category(ch) not in ("Cc", "Cf")
+        if ch == "\n" or unicodedata.category(ch) not in ("Cc", "Cf")
     )
-    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"[^\S\n]+", " ", text)
     return text.strip()
 
 
